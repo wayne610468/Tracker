@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>晴晴成長紀錄 V23 - 完整日期導覽版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background-color: #FDFBF7; font-family: -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+        .card { background: white; border-radius: 24px; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03); border: 1px solid rgba(0,0,0,0.01); transition: 0.2s; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); align-items: flex-end; z-index: 1000; }
+        .modal.active { display: flex; }
+        .modal-content { background: white; width: 100%; border-radius: 32px 32px 0 0; padding: 24px; max-height: 95vh; overflow-y: auto; }
+        /* 日期項樣式優化 */
+        .date-item { min-width: 65px; text-align: center; padding: 12px 8px; border-radius: 18px; transition: 0.3s; cursor: pointer; border: 1px solid transparent; }
+        .date-item.active { background: #f472b6; color: white; box-shadow: 0 4px 10px rgba(244, 114, 182, 0.4); border-color: #f472b6; }
+        .type-btn { transition: all 0.2s; border-radius: 16px; padding: 10px; min-width: 55px; text-align: center; border: 2px solid transparent; }
+        .type-btn.selected { background: #4b5563 !important; color: white !important; }
+        .texture-btn { flex: 1; padding: 10px; background: #f3f4f6; border-radius: 12px; font-size: 11px; text-align: center; color: #6b7280; font-weight: bold; }
+        .texture-btn.active { background: #4b5563; color: white; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="p-4 pb-28">
+
+    <div id="homePage">
+        <div class="flex justify-between items-center mb-6">
+            <div>
+                <h1 class="text-xl font-bold text-gray-800 italic">午安，晴晴爸</h1>
+                <p class="text-[10px] text-gray-400 font-bold" id="ageDisplay">計算中...</p>
+            </div>
+            <div class="text-[10px] font-bold bg-pink-50 text-pink-500 px-3 py-1 rounded-full">AB型</div>
+        </div>
+
+        <div class="flex overflow-x-auto gap-2 pb-4 mb-6 no-scrollbar scroll-smooth" id="dateScroll"></div>
+
+        <div class="grid grid-cols-2 gap-4 mb-4">
+            <div onclick="toggleFilter('餵奶')" class="card p-4 active:scale-95"><p class="text-blue-500 text-xs font-bold mb-2">🍼 總奶量</p>
+                <p class="text-2xl font-bold text-gray-800"><span id="stat-milk">0</span><small class="text-xs ml-1">ml</small></p>
+                <p class="text-[9px] text-gray-400 mt-1 font-bold" id="stat-milk-sub">配方: 0 / 母乳: 0</p>
+            </div>
+            <div onclick="toggleFilter('尿布')" class="card p-4 active:scale-95"><p class="text-orange-500 text-xs font-bold mb-2">🚽 換尿布</p>
+                <p class="text-2xl font-bold text-gray-800"><span id="stat-diaper">0</span><small class="text-xs ml-1">次</small></p>
+                <p class="text-[9px] text-gray-400 mt-1 font-bold italic">大便+小便</p>
+            </div>
+            <div onclick="toggleFilter('睡眠')" class="card p-4 active:scale-95"><p class="text-yellow-500 text-xs font-bold mb-2">🌙 睡眠</p>
+                <p class="text-2xl font-bold text-gray-800" id="stat-sleep">0<small class="text-xs ml-1">時分</small></p>
+                <p class="text-[9px] text-gray-400 mt-1 font-bold">今日總時數</p>
+            </div>
+            <div onclick="toggleFilter('副食品')" class="card p-4 active:scale-95"><p class="text-green-500 text-xs font-bold mb-2">🥣 副食品</p>
+                <p class="text-2xl font-bold text-gray-800"><span id="stat-food-count">0</span><small class="text-xs ml-1">種</small></p>
+                <p class="text-[9px] text-gray-400 mt-1 font-bold italic">已嘗試食材</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mb-8">
+            <div onclick="toggleFilter('體重')" class="card p-3 text-center bg-indigo-50/30 text-[9px] font-bold">⚖️ 體重<br><span id="stat-weight">--</span></div>
+            <div onclick="toggleFilter('身高')" class="card p-3 text-center bg-teal-50/30 text-[9px] font-bold">📏 身高<br><span id="stat-height">--</span></div>
+            <div onclick="toggleFilter('體溫')" class="card p-3 text-center bg-red-50/30 text-[9px] font-bold">🌡️ 體溫<br><span id="stat-temp">--</span></div>
+        </div>
+
+        <h2 class="text-md font-bold mb-4 text-gray-700 flex justify-between items-center">最近活動 <span id="filterLabel" class="text-[10px] text-pink-400 hidden">篩選中 ✕</span></h2>
+        <div id="historyList" class="space-y-4"></div>
+    </div>
+
+    <div id="chartPage" class="hidden">
+        <h2 class="text-lg font-bold mb-6 px-2 text-gray-800">趨勢報告</h2>
+        <div class="flex overflow-x-auto gap-3 mb-8 no-scrollbar pb-2" id="chartTabs">
+            <button onclick="changeChart('餵奶', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50 selected"><span>🍼</span><span class="text-[10px] font-bold">奶量</span></button>
+            <button onclick="changeChart('尿布', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span>🚽</span><span class="text-[10px] font-bold">尿布</span></button>
+            <button onclick="changeChart('睡眠', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span>🌙</span><span class="text-[10px] font-bold">睡眠</span></button>
+            <button onclick="changeChart('副食品', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span>🥣</span><span class="text-[10px] font-bold">副食</span></button>
+            <button onclick="changeChart('體溫', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span>🌡️</span><span class="text-[10px] font-bold">體溫</span></button>
+            <button onclick="changeChart('體重', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span>⚖️</span><span class="text-[10px] font-bold">體重</span></button>
+            <button onclick="changeChart('身高', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span>📏</span><span class="text-[10px] font-bold">身高</span></button>
+        </div>
+        
+        <div class="flex justify-between items-center mb-4 px-2" id="chartControls">
+            <span class="text-xs font-bold text-gray-400 italic" id="activeChartTitle">數據趨勢</span>
+            <div class="flex gap-1 bg-gray-100 p-1 rounded-full">
+                <button onclick="setChartRange('week', this)" class="text-[10px] px-3 py-1 rounded-full bg-pink-500 text-white r-btn font-bold">週</button>
+                <button onclick="setChartRange('month', this)" class="text-[10px] px-3 py-1 rounded-full text-gray-400 r-btn font-bold">月</button>
+                <button onclick="setChartRange('year', this)" class="text-[10px] px-3 py-1 rounded-full text-gray-400 r-btn font-bold">年</button>
+            </div>
+        </div>
+
+        <div id="chartContainer" class="card p-4 min-h-[350px] relative flex flex-col">
+            <canvas id="mainChart"></canvas>
+            <div id="foodSummary" class="hidden w-full space-y-3"></div>
+        </div>
+    </div>
+
+    <div class="fixed bottom-0 left-0 right-0 h-20 bg-white border-t flex justify-around items-center px-4 z-[99]">
+        <button onclick="showPage('home')" class="text-[10px] font-bold text-pink-500 flex flex-col items-center">🏠<span>首頁</span></button>
+        <button onclick="openModal()" class="w-12 h-12 bg-pink-400 rounded-full text-white text-3xl shadow-lg active:scale-90 transition">+</button>
+        <button onclick="showPage('chart')" class="text-[10px] font-bold text-gray-300 flex flex-col items-center">📊<span>分析</span></button>
+    </div>
+
+    <div id="modal" class="modal" onclick="if(event.target.id==='modal') closeModal()">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-6"><h3 class="font-bold text-xl" id="modalTitle">新增紀錄</h3><button onclick="closeModal()" class="text-2xl text-gray-300">×</button></div>
+            <div class="flex gap-3 overflow-x-auto no-scrollbar mb-8 pb-4 border-b" id="modalTypeGroup">
+                <button onclick="setRecordType('餵奶', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50 selected"><span class="text-2xl">🍼</span><span class="text-[10px] font-bold">奶量</span></button>
+                <button onclick="setRecordType('尿布', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span class="text-2xl">🚽</span><span class="text-[10px] font-bold">尿布</span></button>
+                <button onclick="setRecordType('睡眠', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span class="text-2xl">🌙</span><span class="text-[10px] font-bold">睡眠</span></button>
+                <button onclick="setRecordType('副食品', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span class="text-2xl">🥣</span><span class="text-[10px] font-bold">副食</span></button>
+                <button onclick="setRecordType('體溫', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span class="text-2xl">🌡️</span><span class="text-[10px] font-bold">體溫</span></button>
+                <button onclick="setRecordType('體重', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span class="text-2xl">⚖️</span><span class="text-[10px] font-bold">體重</span></button>
+                <button onclick="setRecordType('身高', this)" class="type-btn flex flex-col items-center gap-1 bg-gray-50"><span class="text-2xl">📏</span><span class="text-[10px] font-bold">身高</span></button>
+            </div>
+            <div id="formArea" class="space-y-6"></div>
+            <div class="grid grid-cols-2 gap-3 mt-8">
+                <input type="date" id="logDate" class="p-4 bg-gray-50 rounded-2xl border-none font-bold">
+                <input type="time" id="logTime" class="p-4 bg-gray-50 rounded-2xl border-none font-bold">
+            </div>
+            <textarea id="logNote" class="w-full p-4 bg-gray-50 rounded-2xl h-24 mt-4 outline-none resize-none text-sm" placeholder="輸入備註..."></textarea>
+            <button onclick="save()" class="w-full bg-pink-400 text-white py-5 rounded-3xl font-black text-lg mt-8 shadow-lg">確認儲存</button>
+        </div>
+    </div>
+
+    <script>
+        let db = JSON.parse(localStorage.getItem('baby_db_v23')) || [];
+        let viewDate = new Date().toISOString().split('T')[0];
+        let filter = null;
+        let cRange = 'week';
+        let cTarget = '餵奶';
+        let chartInstance = null;
+        let editingId = null;
+
+        function init() { renderDates(); updateAge(); updateStats(); renderList(); }
+
+        function updateAge() {
+            const birth = new Date('2025-11-18');
+            const now = new Date();
+            let m = (now.getFullYear() - birth.getFullYear()) * 12 + (now.getMonth() - birth.getMonth());
+            let d = now.getDate() - birth.getDate();
+            if (d < 0) { m--; d += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); }
+            document.getElementById('ageDisplay').innerText = `2025/11/18 出生 · 晴晴 ${m}個月又${d}天`;
+        }
+
+        function renderDates() {
+            const sc = document.getElementById('dateScroll'); sc.innerHTML = "";
+            const today = new Date();
+            // 範圍：前後各一個月
+            for (let i = -31; i <= 31; i++) {
+                const d = new Date(); d.setDate(today.getDate() + i);
+                const ds = d.toISOString().split('T')[0];
+                const activeClass = ds === viewDate ? "active" : "text-gray-300";
+                const monthName = (d.getMonth() + 1) + "月";
+                const dayName = ["週日","週一","週二","週三","週四","週五","週六"][d.getDay()];
+                sc.innerHTML += `
+                    <div onclick="v('${ds}')" class="date-item ${activeClass}">
+                        <p class="text-[8px] font-bold mb-1 opacity-70">${monthName}</p>
+                        <p class="text-[9px] font-bold mb-1">${dayName}</p>
+                        <p class="text-sm font-black">${d.getDate()}</p>
+                    </div>`;
+            }
+            // 首次加載自動滾動到今天
+            if(!window.initialScrollDone) {
+                setTimeout(() => {
+                    const todayEl = sc.querySelector('.active');
+                    if(todayEl) sc.scrollLeft = todayEl.offsetLeft - (sc.offsetWidth / 2) + (todayEl.offsetWidth / 2);
+                    window.initialScrollDone = true;
+                }, 100);
+            }
+        }
+        function v(d) { viewDate = d; init(); }
+
+        function toggleFilter(t) { filter = (filter === t) ? null : t; document.getElementById('filterLabel').classList.toggle('hidden', !filter); renderList(); }
+
+        function setRecordType(t, el) {
+            document.querySelectorAll('#modal .type-btn').forEach(b => b.classList.remove('selected'));
+            if(el) el.classList.add('selected');
+            else {
+               const buttons = document.querySelectorAll('#modal .type-btn');
+               const index = ['餵奶','尿布','睡眠','副食品','體溫','體重','身高'].indexOf(t);
+               if(index !== -1) buttons[index].classList.add('selected');
+            }
+            
+            const area = document.getElementById('formArea');
+            if(t==='副食品') {
+                area.innerHTML = `<input type="text" id="foodIn" placeholder="食材名稱 (如: 南瓜泥)" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold"><select id="foodSens" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold"><option value="低敏">低敏 🟢</option><option value="中敏">中敏 🟡</option><option value="高敏">高敏 🔴</option></select><div class="flex gap-1"><div class="texture-btn" onclick="sT('塊',this)">塊</div><div class="texture-btn" onclick="sT('條',this)">條</div><div class="texture-btn" onclick="sT('糊',this)">糊</div><div class="texture-btn active" onclick="sT('泥',this)">泥</div><div class="texture-btn" onclick="sT('液',this)">液</div></div><input type="number" id="vV" placeholder="份量 (g)" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold">`;
+            } else if(t==='尿布') {
+                area.innerHTML = `<div class="grid grid-cols-3 gap-2"><label class="p-3 bg-gray-50 rounded-xl text-center font-bold text-[10px]"><input type="checkbox" name="u" value="小便">小便</label><label class="p-3 bg-gray-50 rounded-xl text-center font-bold text-[10px]"><input type="checkbox" name="u" value="大便">大便</label><label class="p-3 bg-gray-50 rounded-xl text-center font-bold text-[10px]"><input type="checkbox" name="u" value="大便+小便">都有</label></div><input type="file" accept="image/*" id="pUp" class="text-[10px] mt-4">`;
+            } else if(t==='睡眠') {
+                area.innerHTML = `<div class="grid grid-cols-2 gap-2"><div><p class="text-[10px] mb-1 font-bold">開始</p><input type="time" id="sT" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold"></div><div><p class="text-[10px] mb-1 font-bold">結束</p><input type="time" id="eT" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold"></div></div>`;
+            } else if(t==='餵奶') {
+                area.innerHTML = `<select id="fS" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold"><option>配方奶</option><option>母乳瓶餵</option></select><input type="number" id="vV" placeholder="ml" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold">`;
+            } else {
+                area.innerHTML = `<input type="number" step="0.01" id="vV" placeholder="數值 (${t==='體重'?'kg':t==='身高'?'cm':'°C'})" class="w-full p-4 bg-gray-50 rounded-2xl border-none font-bold">`;
+            }
+            window.currentT = t;
+        }
+
+        let sTxtVal = "泥"; function sT(t, el) { sTxtVal = t; document.querySelectorAll('.texture-btn').forEach(b => b.classList.remove('active')); el.classList.add('active'); }
+
+        async function save() {
+            const date = document.getElementById('logDate').value;
+            const time = document.getElementById('logTime').value;
+            const note = document.getElementById('logNote').value;
+            const t = window.currentT;
+            let val = document.getElementById('vV')?.value || 0;
+            let detail = t; let food = ""; let photo = "";
+
+            if(t==='副食品') { food=document.getElementById('foodIn').value; detail=`${food}(${document.getElementById('foodSens').value}/${sTxtVal})`; }
+            else if(t==='尿布') {
+                val=Array.from(document.querySelectorAll('input[name="u"]:checked')).map(i=>i.value).join('+').replace('小便+大便','大便+小便');
+                if(!val)return alert('請選擇狀態');
+                const f=document.getElementById('pUp').files[0]; if(f) photo = await compressImg(f);
+            } else if(t==='睡眠') {
+                const s=new Date(`2000-01-01T${document.getElementById('sT').value}`); const e=new Date(`2000-01-01T${document.getElementById('eT').value}`);
+                if(e<s)e.setDate(e.getDate()+1); val=(e-s)/60000; detail=`睡眠: ${document.getElementById('sT').value}~${document.getElementById('eT').value}`;
+            } else if(t==='餵奶') detail = document.getElementById('fS').value;
+
+            const r = { id: editingId || Date.now(), type:t, detail, val, date, time, note, food, photo };
+            if(editingId) db = db.map(x => x.id === editingId ? r : x);
+            else db.push(r);
+
+            localStorage.setItem('baby_db_v23', JSON.stringify(db));
+            closeModal(); init();
+        }
+
+        function edit(id) {
+            const r = db.find(x => x.id === id);
+            editingId = id;
+            document.getElementById('modal').classList.add('active');
+            document.getElementById('modalTitle').innerText = "編輯紀錄";
+            setRecordType(r.type);
+            document.getElementById('logDate').value = r.date;
+            document.getElementById('logTime').value = r.time;
+            document.getElementById('logNote').value = r.note;
+            if(r.type !== '尿布' && r.type !== '睡眠') document.getElementById('vV').value = r.val;
+            if(r.type === '副食品') document.getElementById('foodIn').value = r.food;
+        }
+
+        function compressImg(file) {
+            return new Promise((res) => {
+                const reader = new FileReader(); reader.readAsDataURL(file);
+                reader.onload = (e) => {
+                    const img = new Image(); img.src = e.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+                        const MAX = 400; let w = img.width, h = img.height;
+                        if(w > MAX){ h *= MAX/w; w = MAX; }
+                        canvas.width = w; canvas.height = h; ctx.drawImage(img, 0, 0, w, h);
+                        res(canvas.toDataURL('image/jpeg', 0.6));
+                    };
+                };
+            });
+        }
+
+        function updateStats() {
+            const d = db.filter(r => r.date === viewDate);
+            const mF = d.filter(r => r.detail === '配方奶').reduce((a,b)=>a+Number(b.val),0);
+            const mB = d.filter(r => r.detail === '母乳瓶餵').reduce((a,b)=>a+Number(b.val),0);
+            document.getElementById('stat-milk').innerText = mF + mB;
+            document.getElementById('stat-milk-sub').innerText = `配方: ${mF} / 母乳: ${mB}`;
+            document.getElementById('stat-food-count').innerText = new Set(db.filter(r=>r.type==='副食品').map(r=>r.food)).size;
+            const s = d.filter(r=>r.type==='睡眠').reduce((a,b)=>a+Number(b.val),0);
+            document.getElementById('stat-sleep').innerHTML = `${Math.floor(s/60)}<small class="text-xs">時</small>${s%60}<small class="text-xs">分</small>`;
+            document.getElementById('stat-diaper').innerText = d.filter(r=>r.type==='尿布').length;
+            const last = (t) => [...db].reverse().find(r=>r.type===t&&r.date<=viewDate)?.val || "--";
+            document.getElementById('stat-weight').innerText = last('體重')+(last('體重')==='--'?'':'kg');
+            document.getElementById('stat-height').innerText = last('身高')+(last('身高')==='--'?'':'cm');
+            const ts = d.filter(r=>r.type==='體溫').map(r=>Number(r.val));
+            document.getElementById('stat-temp').innerText = ts.length ? Math.max(...ts)+"°C" : "--";
+        }
+
+        function renderList() {
+            let l = db.filter(r => r.date === viewDate);
+            if(filter) l = l.filter(r => r.type === filter);
+            l.sort((a,b) => b.time.localeCompare(a.time));
+            document.getElementById('historyList').innerHTML = l.map(r => `
+                <div class="card p-5 flex flex-col gap-3 border-l-4 ${getC(r.type)}">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center gap-4">
+                            <div class="w-10 h-10 bg-gray-50 rounded-2xl flex items-center justify-center text-xl">${getI(r.type)}</div>
+                            <div><p class="font-bold text-sm text-gray-800">${r.detail} <span class="text-pink-500">${r.type==='睡眠'?'':r.val+getU(r.type)}</span></p><p class="text-[9px] text-gray-400 font-bold mt-1">${r.time}</p></div>
+                        </div>
+                        <div class="flex gap-4"><button onclick="edit(${r.id})" class="text-gray-300">✏️</button><button onclick="del(${r.id})" class="text-gray-200">✕</button></div>
+                    </div>
+                    ${r.photo?`<img src="${r.photo}" class="rounded-xl max-h-56 object-cover shadow-sm">`:''}
+                    ${r.note?`<p class="text-[10px] bg-gray-50 p-3 rounded-xl text-gray-500 italic">備註: ${r.note}</p>`:''}
+                </div>
+            `).join('') || '<p class="text-center text-gray-300 py-10 text-xs font-bold">今日尚無動態</p>';
+        }
+
+        function getC(t) { return {'餵奶':'border-blue-400','尿布':'border-orange-400','睡眠':'border-yellow-400','副食品':'border-green-400','體重':'border-indigo-400','身高':'border-teal-400','體溫':'border-red-400'}[t]; }
+        function getI(t) { return {'餵奶':'🍼','尿布':'🚽','睡眠':'🌙','副食品':'🥣','體重':'⚖️','身高':'📏','體溫':'🌡️'}[t]; }
+        function getU(t) { return {'餵奶':'ml','副食品':'g','體重':'kg','體溫':'°C','身高':'cm','尿布':''}[t]; }
+
+        function del(id) { if(confirm('刪除？')){ db=db.filter(r=>r.id!==id); localStorage.setItem('baby_db_v23', JSON.stringify(db)); init(); } }
+
+        function showPage(p) { document.getElementById('homePage').classList.toggle('hidden', p!=='home'); document.getElementById('chartPage').classList.toggle('hidden', p!=='chart'); if(p==='chart') setTimeout(renderChart, 100); }
+
+        function changeChart(t, el) {
+            cTarget = t; document.querySelectorAll('#chartTabs button').forEach(b => b.classList.remove('selected'));
+            el.classList.add('selected'); renderChart();
+        }
+
+        function setChartRange(r, el) {
+            cRange = r; document.querySelectorAll('.r-btn').forEach(b => b.className = "text-[10px] px-3 py-1 rounded-full text-gray-400 r-btn font-bold");
+            el.className = "text-[10px] px-3 py-1 rounded-full bg-pink-500 text-white r-btn font-bold"; renderChart();
+        }
+
+        function renderChart() {
+            const canvas = document.getElementById('mainChart');
+            const foodArea = document.getElementById('foodSummary');
+            document.getElementById('activeChartTitle').innerText = `${cTarget} 趨勢透視`;
+
+            if(cTarget === '副食品') {
+                canvas.style.display = 'none'; foodArea.classList.remove('hidden');
+                const unique = [...new Set(db.filter(r=>r.type==='副食品').map(r=>r.food))];
+                foodArea.innerHTML = `<h3 class="text-sm font-black border-b pb-2 mb-4 text-gray-700 italic">食材探索清單 (${unique.length}種)</h3>` + 
+                    unique.map(f => `<div class="flex justify-between p-4 bg-gray-50 rounded-2xl text-xs font-black text-gray-600 mb-2"><span>🥣 ${f}</span><span class="text-pink-400">√ 已嘗試</span></div>`).join('');
+            } else {
+                canvas.style.display = 'block'; foodArea.classList.add('hidden');
+                let labels = [];
+                if(cRange === 'week') labels = [...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));return (d.getMonth()+1)+'/'+d.getDate();});
+                else if(cRange === 'month') labels = ['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'];
+                else labels = [...new Set(db.map(r=>r.date.split('-')[0]))].sort();
+
+                const data = labels.map((l, idx) => {
+                    let pRecs = [];
+                    if(cRange === 'week') {
+                        const d = new Date(); d.setDate(d.getDate()-(6-idx));
+                        pRecs = db.filter(r => r.date === d.toISOString().split('T')[0] && r.type === cTarget);
+                        if(cTarget==='尿布') return pRecs.length;
+                        return pRecs.reduce((a,b)=>a+Number(b.val), 0); 
+                    } else {
+                        if(cRange === 'month') pRecs = db.filter(r => new Date(r.date).getMonth() === idx && r.type === cTarget);
+                        else pRecs = db.filter(r => r.date.startsWith(l) && r.type === cTarget);
+                        if(pRecs.length === 0) return null;
+                        const uniqueDaysCount = new Set(pRecs.map(r => r.date)).size;
+                        const sumVal = pRecs.reduce((a,b)=>a+Number(b.val), 0);
+                        return (cTarget === '尿布' ? pRecs.length / uniqueDaysCount : sumVal / uniqueDaysCount).toFixed(1);
+                    }
+                });
+
+                if(chartInstance) chartInstance.destroy();
+                chartInstance = new Chart(canvas.getContext('2d'), {
+                    type: 'line', data: { labels, datasets: [{ data, borderColor:'#f472b6', tension:0.4, fill:false, pointRadius:5 }] },
+                    options: { 
+                        layout: { padding: { left: 10, right: 10, top: 10, bottom: 20 } },
+                        plugins: { legend: { display: false } },
+                        scales: { 
+                            x: { grid: { tickLength: -8, drawTicks: true, color: '#f3f4f6' }, ticks: { padding: 12, font: { weight: 'bold' } } },
+                            y: { grid: { tickLength: -8, drawTicks: true, color: '#f3f4f6' }, beginAtZero: true, ticks: { padding: 12, font: { weight: 'bold' } } }
+                        }
+                    }
+                });
+            }
+        }
+
+        function openModal() { editingId = null; document.getElementById('modal').classList.add('active'); document.getElementById('modalTitle').innerText = "新增紀錄"; setRecordType('餵奶', document.querySelector('#modalTypeGroup button')); document.getElementById('logDate').value=viewDate; document.getElementById('logTime').value=new Date().toLocaleTimeString([],{hour12:false,hour:'2-digit',minute:'2-digit'}); }
+        function closeModal() { document.getElementById('modal').classList.remove('active'); }
+        init();
+    </script>
+</body>
+</html>
